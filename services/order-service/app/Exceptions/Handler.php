@@ -6,11 +6,13 @@ use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Validation\ValidationException;
 use Laravel\Lumen\Exceptions\Handler as LumenHandler;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
+use Pims\Common\Exceptions\ServiceApiException;
 use Throwable;
 
 class Handler extends LumenHandler
 {
     protected $dontReport = [
+        ServiceApiException::class,
         ValidationException::class,
         ModelNotFoundException::class,
         HttpExceptionInterface::class,
@@ -18,6 +20,10 @@ class Handler extends LumenHandler
 
     public function render($request, Throwable $e)
     {
+        if ($e instanceof ServiceApiException) {
+            return response()->json($e->payload(), $e->status);
+        }
+
         if ($e instanceof ValidationException) {
             return response()->json([
                 'message' => 'Dữ liệu không hợp lệ.',

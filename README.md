@@ -2,11 +2,11 @@
 
 Giao diện **PIMS** dành cho bài thực hành SOA. Mở **[http://127.0.0.1:8082](http://127.0.0.1:8082)** sau khi khởi động Docker. Bấm **Điền nhanh** rồi **Đăng nhập** để dùng tài khoản mẫu `student` / `123456`. Chỉ sử dụng dữ liệu giả.
 
-Gateway phục vụ web, kết nối BTH2, BTH3 và BTH4 qua HTTP. Dịch vụ đơn hàng chạy độc lập trên cổng **8002** với 10 API của đề và một API tổng hợp số lượng đang giữ. Các phần điều hướng, danh sách trạng thái và chọn thuốc được điều chỉnh từ PIMS cho nghiệp vụ đặt hàng.
+Gateway dùng **Laravel 12 và Blade** để phục vụ web, kết nối BTH2, BTH3 và BTH4 qua HTTP. Dịch vụ đơn hàng chạy độc lập trên cổng **8002** với 10 API của đề và một API tổng hợp số lượng đang giữ. Các phần điều hướng, danh sách trạng thái và chọn thuốc được điều chỉnh từ PIMS cho nghiệp vụ đặt hàng.
 
 ## Chạy thử bằng Docker
 
-Cần Git, Docker Desktop đang chạy Linux containers và các cổng trống 8000, 8001, 8002 và 8082. Lần xây dựng đầu cần Internet để tải thư viện và mã của hai bài trước.
+Cần Git, Docker Desktop đang chạy Linux containers và các cổng trống 8000, 8001, 8002 và 8082. Mã BTH2 và BTH3 đã có trong kho này. Lần dựng đầu cần Internet để tải ảnh Docker và thư viện theo các tệp `composer.lock`.
 
 ```powershell
 git clone https://github.com/thankqi11/SOA-BTH4.git
@@ -44,13 +44,44 @@ flowchart TB
 
 | Thư mục | Trách nhiệm |
 |---|---|
-| [gateway](gateway/) | Điểm vào của giao diện web. PHP giữ JWT trong phiên phía máy chủ và chuyển tiếp các tuyến cho phép qua [HTTP client](gateway/src/ServiceClient.php). |
+| [gateway](gateway/) | Điểm vào của giao diện web. Laravel giữ JWT trong phiên phía máy chủ. [Các client](gateway/app/Clients/) gọi dịch vụ qua HTTP. Blade kết xuất từng trang. |
 | [services/auth-service](services/auth-service/) | Chạy mã BTH2, đăng nhập, cấp và kiểm tra JWT. Tài khoản thuộc BTH2. |
 | [services/product-service](services/product-service/) | Chạy mã BTH3, cung cấp danh mục, giá và tồn kho. |
 | [services/order-service](services/order-service/) | PHP 8.3, Lumen 11 và Eloquent. Xử lý nghiệp vụ đặt hàng, kiểm tra tồn và tính tổng. |
+| [packages/pims-common](packages/pims-common/) | Gói Composer nội bộ cho HTTP client, xác minh token qua BTH2, ngoại lệ từ dịch vụ và mã theo dõi `X-Correlation-ID`. |
 | [tests](tests/) và [postman](postman/) | Kiểm thử trực tiếp từng API và qua gateway. |
 
-Mỗi thành phần có Dockerfile và thư mục dựng riêng. MariaDB sản phẩm và MariaDB đơn hàng nằm trên hai mạng nội bộ tách biệt. Gateway không có thông tin kết nối SQL. Các cổng 8000–8002 được giữ cho việc kiểm thử từng dịch vụ bằng Postman trên máy cục bộ.
+Mỗi thành phần có mã nguồn, Dockerfile và cấu hình Composer riêng. Các dịch vụ dùng `pims/common` dựng từ thư mục gốc để Composer đọc được gói dùng chung. MariaDB sản phẩm và MariaDB đơn hàng nằm trên hai mạng nội bộ tách biệt. Gateway không có thông tin kết nối SQL. Các cổng 8000–8002 được giữ cho việc kiểm thử từng dịch vụ bằng Postman trên máy cục bộ.
+
+### Tổ chức mã nguồn theo PIMS
+
+```text
+gateway/
+├── app/Clients/                   AuthClient, ProductClient, OrderClient
+├── app/Http/Controllers/          Đăng nhập, đơn hàng, dòng thuốc, danh mục, SOA
+├── app/Http/Middleware/           Kiểm tra phiên web và yêu cầu JSON
+├── app/Services/                  Ghép tồn BTH3 và số lượng giữ chỗ BTH4
+├── resources/views/               Layout, partials và trang Blade
+├── public/                        CSS, JS tương tác trên trang và biểu tượng
+└── routes/                        web.php, api.php
+services/
+├── auth-service/                  BTH2 · Lumen 10
+├── product-service/               BTH3 · Lumen 11
+└── order-service/                 BTH4 · Lumen 11
+    ├── app/Clients/               Đọc sản phẩm qua HTTP
+    ├── app/Http/Controllers/      Nhận yêu cầu và trả phản hồi HTTP
+    ├── app/Http/Requests/         Kiểm tra dữ liệu
+    ├── app/Services/              Nghiệp vụ và giao dịch
+    ├── app/Repositories/          Truy vấn và khóa bản ghi
+    ├── app/Models/                Order và OrderItem
+    ├── database/migrations/       Tạo bảng, khóa ngoại và ràng buộc
+    └── routes/web.php             Hợp đồng REST
+packages/pims-common/src/          Clients, Exceptions, Http/Middleware
+```
+
+**Đọc mã theo một lần tạo đơn**. [Trang tạo đơn](gateway/resources/views/orders/create.blade.php) dùng [order.js](gateway/public/order.js) để chọn thuốc và gửi JSON. [Controller ở gateway](gateway/app/Http/Controllers/OrderController.php) gọi [OrderClient](gateway/app/Clients/OrderClient.php). Bên BTH4, [route](services/order-service/routes/web.php) đi qua [middleware xác thực](packages/pims-common/src/Http/Middleware/VerifyAuthService.php) trước khi tới [OrderController](services/order-service/app/Http/Controllers/OrderController.php). [OrderRequest](services/order-service/app/Http/Requests/OrderRequest.php) kiểm tra đầu vào. [OrderService](services/order-service/app/Services/OrderService.php) đọc thông tin sản phẩm qua [ProductClient](services/order-service/app/Clients/ProductClient.php) và dùng [OrderRepository](services/order-service/app/Repositories/OrderRepository.php) để kiểm tra giữ chỗ trong giao dịch ghi đơn.
+
+Trên web, truy cập `/login`, `/dashboard`, `/don-hang`, `/don-hang/tao`, `/don-hang/{id}`, `/thuoc` và `/kien-truc-soa` qua cổng 8082. Đăng nhập và đăng xuất dùng biểu mẫu Blade có CSRF. Các thao tác JSON đi qua `/api/*` của gateway với cookie phiên và header `X-PIMS: 1`. Postman gọi trực tiếp dịch vụ đơn hàng qua cổng 8002 với Bearer token.
 
 ### Kịch bản trình diễn trên web
 
@@ -67,7 +98,7 @@ Mỗi thành phần có Dockerfile và thư mục dựng riêng. MariaDB sản p
 2. Chọn cả collection, bấm **Run collection** và giữ nguyên thứ tự 18 yêu cầu. Collection tự lưu `token`, `orderId` và `itemId`.
 3. Quan sát tổng tiền từ 3.000 đồng lên 10.500 đồng khi thêm và sửa Vitamin C. Sau khi bỏ dòng Vitamin C, đơn còn 3.000 đồng. Các bước cuối hoàn tất, thử hủy sai trạng thái, xóa đơn vừa tạo và kiểm tra mã 404.
 
-Bộ Postman dùng dữ liệu [khởi tạo của BTH3](services/product-service/seed-products.sql) trên volume mới.
+Bộ Postman dùng dữ liệu [khởi tạo của BTH3](services/product-service/database/seeders/DatabaseSeeder.php) trên volume mới.
 
 | ID | Sản phẩm | Giá (đồng) | Tồn |
 |---|---|---:|---:|
@@ -168,23 +199,27 @@ Sau khi Compose báo khỏe, chạy với Node.js 18 trở lên. Không cần c�
 ```powershell
 node tests/integration.mjs
 node tests/gateway.mjs
+node tests/web.mjs
 ```
 
 [Kịch bản](tests/integration.mjs) tạo sản phẩm và đơn thử riêng, kiểm tra đủ 10 API, token cũ, dữ liệu sai, tràn tiền, hoàn tác, đổi giá, thiếu tồn khi hoàn tất, hai yêu cầu đồng thời và xóa liên đới. Cuối lượt, kịch bản xóa dữ liệu nó đã tạo. Chạy riêng với Postman vì BTH2 chỉ duy trì một token cho mỗi tài khoản.
 
 [Kiểm thử gateway](tests/gateway.mjs) kiểm tra phiên đăng nhập, trạng thái 3 dịch vụ, dữ liệu kết hợp, thao tác CRUD, giữ chỗ, hủy đơn và đăng xuất. Chạy tuần tự với bộ API. Cần ít nhất hai sản phẩm khả dụng có từ hai đơn vị để thử thêm, sửa và xóa dòng.
 
+[Kiểm thử trang Blade](tests/web.mjs) kiểm tra đăng nhập bằng biểu mẫu, chuyển hướng, phiên, danh sách, chi tiết, danh mục và phản hồi kiểm tra SOA. Các bài kiểm thử tự dọn đơn của mình.
+
 ## Tích hợp với BTH2 và BTH3 đang chạy sẵn
 
-[Dockerfile xác thực](services/auth-service/Dockerfile) và [Dockerfile sản phẩm](services/product-service/Dockerfile) lấy mã theo commit cố định. Middleware gốc của BTH3 gọi `/api/user` trong khi BTH2 cung cấp `GET /auth`. Bản dựng Docker đổi đường dẫn này trong container BTH3 và cài Lumen 11 độc lập cho dịch vụ sản phẩm. Hai kho gốc được giữ nguyên.
+Hai thư mục xác thực và sản phẩm được phát triển từ các phiên bản BTH2 và BTH3 liên kết ở bảng trên. Bản trong kho này gọi `GET /auth` của BTH2 thay cho `/api/user` cũ của BTH3. Hai kho gốc được giữ nguyên.
 
-Để chạy riêng BTH4, chuẩn bị PHP 8.3 với PDO MySQL, cURL, mbstring, Composer và MariaDB 11.4. Nhập [database/orders.sql](services/order-service/database/orders.sql), cấp quyền cho tài khoản của dịch vụ trên `order_service_db`, sau đó chạy các lệnh bên dưới.
+Để chạy riêng BTH4, chuẩn bị PHP 8.3 với PDO MySQL, cURL, mbstring, Composer và MariaDB 11.4. Tạo cơ sở dữ liệu trống và cấp quyền cho tài khoản của dịch vụ trên `order_service_db`, sau đó chạy các lệnh bên dưới.
 
 ```powershell
 cd services/order-service
 Copy-Item .env.example .env
 # Cập nhật DB_*, AUTH_SERVICE_URL và PRODUCT_SERVICE_URL trong .env
 composer install
+php artisan migrate --force
 php -S 127.0.0.1:8002 -t public public/index.php
 ```
 

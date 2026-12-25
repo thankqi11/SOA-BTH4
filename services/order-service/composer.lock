@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "b6261420741803934ac79a39f7b8f0e4",
+    "content-hash": "58842095a6bf01d3641bc132f1915538",
     "packages": [
         {
             "name": "brick/math",
@@ -3190,6 +3190,31 @@
             ],
             "time": "2026-08-24T00:54:40+00:00",
             "published-time": "2026-08-24T01:09:05+00:00"
+        },
+        {
+            "name": "pims/common",
+            "version": "1.0.0",
+            "dist": {
+                "type": "path",
+                "url": "../../packages/pims-common",
+                "reference": "b723a104504c81303e3adf99918233aaafa79ed7"
+            },
+            "require": {
+                "guzzlehttp/guzzle": "^7.9",
+                "illuminate/http": "^11.0 || ^12.0",
+                "php": "^8.2"
+            },
+            "type": "library",
+            "autoload": {
+                "psr-4": {
+                    "Pims\\Common\\": "src/"
+                }
+            },
+            "description": "HTTP client và theo dõi yêu cầu dùng chung giữa các dịch vụ PIMS",
+            "transport-options": {
+                "symlink": false,
+                "relative": true
+            }
         },
         {
             "name": "psr/clock",

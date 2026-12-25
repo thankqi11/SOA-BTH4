@@ -2,7 +2,10 @@
 
 namespace App\Services;
 
+use App\Clients\ProductClient;
+use App\Repositories\OrderRepository;
 use App\Models\Order;
+use Illuminate\Support\Collection;
 use App\Models\OrderItem;
 use Illuminate\Support\Facades\DB;
 
@@ -10,8 +13,33 @@ class OrderService
 {
     private const MAX_CENTS = 9999999999; // DECIMAL(10,2)
 
-    public function __construct(private RemoteServices $remote)
+    public function __construct(private ProductClient $products, private OrderRepository $repository)
     {
+    }
+
+    public function all(): Collection
+    {
+        return $this->repository->all();
+    }
+
+    public function find(string $id): Order
+    {
+        return $this->repository->find($id);
+    }
+
+    public function items(?int $orderId): Collection
+    {
+        return $this->repository->items($orderId);
+    }
+
+    public function findItem(string $id): OrderItem
+    {
+        return $this->repository->findItem($id);
+    }
+
+    public function reservations(): Collection
+    {
+        return $this->repository->reservations();
     }
 
     public function create(array $data): Order
@@ -20,11 +48,11 @@ class OrderService
         $products = [];
         foreach ($data['items'] as $line) {
             $id = $line['product_id'];
-            $products[$id] = $this->remote->product($id);
+            $products[$id] = $this->products->product($id);
         }
 
         return DB::transaction(function () use ($data, $products) {
-            $order = Order::create([
+            $order = $this->repository->create([
                 'customer_name' => $data['customer_name'],
                 'customer_email' => $data['customer_email'],
             ]);
@@ -40,7 +68,7 @@ class OrderService
     public function changeStatus(string $id, string $status): Order
     {
         return DB::transaction(function () use ($id, $status) {
-            $order = Order::lockForUpdate()->findOrFail($id);
+            $order = $this->repository->lock($id);
             if ($order->status === $status) {
                 return $order->load('items');
             }
@@ -51,7 +79,7 @@ class OrderService
                     abort(409, 'Không thể hoàn tất đơn trống.');
                 }
                 foreach ($items as $item) {
-                    $product = $this->remote->product($item->product_id);
+                    $product = $this->products->product($item->product_id);
                     $this->checkStock($product, $item->quantity, $order->id);
                 }
             }
@@ -65,15 +93,15 @@ class OrderService
     public function delete(string $id): void
     {
         // Khóa ngoại ON DELETE CASCADE xóa các dòng thuộc đơn trong cùng giao dịch.
-        DB::transaction(fn () => Order::lockForUpdate()->findOrFail($id)->delete(), 3);
+        DB::transaction(fn () => $this->repository->lock($id)->delete(), 3);
     }
 
     public function addItem(array $data): OrderItem
     {
         return DB::transaction(function () use ($data) {
-            $order = Order::lockForUpdate()->findOrFail($data['order_id']);
+            $order = $this->repository->lock($data['order_id']);
             $this->ensurePending($order);
-            $product = $this->remote->product($data['product_id']);
+            $product = $this->products->product($data['product_id']);
             $item = new OrderItem();
             $this->saveItem($order, $item, $product, $data['quantity']);
             $this->recalculate($order);
@@ -86,7 +114,7 @@ class OrderService
     {
         return DB::transaction(function () use ($id, $data) {
             [$order, $item] = $this->editableItem($id);
-            $product = $this->remote->product($data['product_id'] ?? $item->product_id);
+            $product = $this->products->product($data['product_id'] ?? $item->product_id);
             $this->saveItem($order, $item, $product, $data['quantity'] ?? $item->quantity);
             $this->recalculate($order);
 
@@ -105,10 +133,10 @@ class OrderService
 
     private function editableItem(string $id): array
     {
-        $owner = OrderItem::findOrFail($id, ['order_id']);
-        $order = Order::lockForUpdate()->findOrFail($owner->order_id);
+        $owner = $this->repository->findItem($id);
+        $order = $this->repository->lock($owner->order_id);
         $this->ensurePending($order);
-        $item = $order->items()->lockForUpdate()->findOrFail($id);
+        $item = $this->repository->lockItem($order, $id);
         return [$order, $item];
     }
 
@@ -122,7 +150,7 @@ class OrderService
     private function saveItem(Order $order, OrderItem $item, array $product, int $quantity): void
     {
         if ($item->product_id !== $product['id']) {
-            if ($order->items()->where('product_id', $product['id'])->lockForUpdate()->first()) {
+            if ($this->repository->hasProduct($order, $product['id'])) {
                 abort(409, 'Sản phẩm đã có trong đơn. Hãy cập nhật số lượng dòng hiện tại.');
             }
             // Giữ nguyên tên và đơn giá khi chỉ sửa số lượng.
@@ -144,12 +172,7 @@ class OrderService
     private function checkStock(array $product, int $quantity, int $orderId): void
     {
         // Khóa các dòng cùng sản phẩm. Mỗi đơn chỉ có tối đa một dòng cho mã này.
-        $reserved = DB::table('order_items as i')
-            ->join('orders as o', 'o.id', '=', 'i.order_id')
-            ->where('i.product_id', $product['id'])
-            ->where('i.order_id', '<>', $orderId)
-            ->where('o.status', 'pending')
-            ->lockForUpdate()->pluck('i.quantity')->sum();
+        $reserved = $this->repository->lockedQuantity($product['id'], $orderId);
 
         $available = max(0, $product['quantity'] - $reserved);
         if ($quantity > $available) {
@@ -161,7 +184,7 @@ class OrderService
     {
         // Đọc có khóa để lấy cả thay đổi vừa commit nếu phải đợi một giao dịch khác.
         $total = 0;
-        foreach ($order->items()->lockForUpdate()->get(['total_price']) as $item) {
+        foreach ($this->repository->lineTotals($order) as $item) {
             $total += $this->cents($item->total_price);
             if ($total > self::MAX_CENTS) {
                 abort(422, 'Tổng tiền vượt giới hạn DECIMAL(10,2).');

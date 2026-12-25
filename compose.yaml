@@ -24,12 +24,21 @@ x-app: &app
 
 services:
   gateway:
-    build: ./gateway
+    build:
+      context: .
+      dockerfile: gateway/Dockerfile
     ports: ["127.0.0.1:8082:8000"]
     environment:
       AUTH_SERVICE_URL: http://auth:8000
       PRODUCT_SERVICE_URL: http://products:8000
       ORDER_SERVICE_URL: http://orders:8000
+      APP_ENV: local
+      APP_NAME: PIMS
+      APP_URL: http://127.0.0.1:8082
+      SESSION_DRIVER: file
+      CACHE_STORE: file
+      LOG_CHANNEL: stderr
+      APP_DEBUG: "false"
       PHP_CLI_SERVER_WORKERS: 4
     depends_on:
       auth: {condition: service_healthy}
@@ -51,9 +60,7 @@ services:
   product-db:
     <<: *db
     networks: [product-data-net]
-    build:
-      context: ./services/product-service
-      target: product-db
+    image: mariadb:11.4
     environment:
       MARIADB_RANDOM_ROOT_PASSWORD: "yes"
       MARIADB_DATABASE: product_service_db
@@ -62,7 +69,9 @@ services:
     volumes: ["product-data:/var/lib/mysql"]
 
   products:
-    build: ./services/product-service
+    build:
+      context: .
+      dockerfile: services/product-service/Dockerfile
     networks: [default, product-data-net]
     ports: ["127.0.0.1:8001:8000"]
     depends_on:
@@ -87,10 +96,11 @@ services:
       MARIADB_PASSWORD: orders_local
     volumes:
       - order-data:/var/lib/mysql
-      - ./services/order-service/database/orders.sql:/docker-entrypoint-initdb.d/01-orders.sql:ro
 
   orders:
-    build: ./services/order-service
+    build:
+      context: .
+      dockerfile: services/order-service/Dockerfile
     networks: [default, order-data-net]
     ports: ["127.0.0.1:8002:8000"]
     depends_on:

@@ -69,6 +69,8 @@ nav a.active{background:#245a80;color:white;font-weight:600;box-shadow:inset 3px
 .profile{display:flex;align-items:center;border-top:1px solid #ffffff24;gap:10px;padding:20px 3px 0 6px;line-height:1.25}
 .avatar{border-radius:50%;height:37px;width:37px;display:grid;place-items:center;background:#d5eeff;color:#28577a;font-weight:700;flex-shrink:0}
 .profile .icon-button{margin-left:auto;color:#dce9f3}
+.profile form{margin-left:auto}
+.profile form .icon-button:hover{color:var(--ink)}
 .profile div:nth-child(2){min-width:0;overflow-wrap:anywhere}
 .main{margin-left:var(--nav);min-height:100dvh}
 .bar{display:flex;align-items:center;gap:13px;padding:0 36px;height:68px;background:white;border-bottom:1px solid var(--line);font-size:14px;font-weight:600}

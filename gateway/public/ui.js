@@ -4,13 +4,7 @@ export const escape = value => String(value ?? '').replace(/[&<>"']/g, char => (
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
 })[char]);
 export const money = value => Number(value).toLocaleString('vi-VN', {maximumFractionDigits: 2}) + ' ₫';
-export const localDate = value => new Date(value).toLocaleString('vi-VN', {
-    timeZone: 'Asia/Ho_Chi_Minh', day: '2-digit', month: '2-digit', year: 'numeric',
-    hour: '2-digit', minute: '2-digit'
-});
 export const code = id => 'ĐH-' + String(id).padStart(4, '0');
-export const labels = {all: 'Tất cả đơn', pending: 'Chờ xử lý', completed: 'Hoàn tất', cancelled: 'Đã hủy'};
-export const badge = status => `<span class="badge ${status}">${labels[status]}</span>`;
 export const searchKey = text => text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/g, 'd').trim();
 
 const paths = {
@@ -33,9 +27,6 @@ const paths = {
     server: 'M3 3h18v7H3zM3 14h18v7H3zM7 6.5h1m-1 11h1',
 };
 export const icon = name => `<svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="${paths[name]}"/></svg>`;
-export const heading = (title, description, actions = '') => `<div class="heading"><div><h1>${title}</h1><p class="muted">${description}</p></div><div class="actions">${actions}</div></div>`;
-export const refresh = `<button id="refresh" class="btn">${icon('refresh')}Làm mới</button>`;
-export const search = placeholder => `<div class="search">${icon('search')}<input type="search" id="search" aria-label="${placeholder}" placeholder="${placeholder}"></div>`;
 export const action = (name, title, data) => `<button class="icon-button ${name}" type="button" title="${title}" aria-label="${title}" ${data}>${icon(name)}</button>`;
 
 let timer;

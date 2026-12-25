@@ -1,7 +1,7 @@
 <?php
 
 use App\Exceptions\Handler;
-use App\Http\Middleware\VerifyAuthService;
+use Pims\Common\Http\Middleware\VerifyAuthService;
 use Illuminate\Contracts\Debug\ExceptionHandler;
 use Laravel\Lumen\Application;
 use Laravel\Lumen\Bootstrap\LoadEnvironmentVariables;
@@ -14,6 +14,9 @@ $app = new Application(dirname(__DIR__));
 date_default_timezone_set('UTC');
 $app->withFacades();
 $app->withEloquent();
+$app->configure('services');
+$app->singleton(Illuminate\Contracts\Console\Kernel::class, App\Console\Kernel::class);
+$app->middleware([Pims\Common\Http\Middleware\CorrelationId::class]);
 $app->singleton(ExceptionHandler::class, Handler::class);
 $app->routeMiddleware(['auth.service' => VerifyAuthService::class]);
 

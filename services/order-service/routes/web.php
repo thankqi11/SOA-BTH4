@@ -1,7 +1,5 @@
 <?php
 
-use Illuminate\Support\Facades\DB;
-
 $router->get('/', function () {
     return response()->json([
         'service' => 'BTH4 - Quản lý đơn đặt thuốc',
@@ -11,11 +9,7 @@ $router->get('/', function () {
     ], 200, [], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
 });
 
-$router->get('/health', function () {
-    DB::table('orders')->limit(1)->get(['id']);
-    DB::table('order_items')->limit(1)->get(['id']);
-    return response()->json(['status' => 'ok']);
-});
+$router->get('/health', 'HealthController@show');
 
 $router->group(['middleware' => 'auth.service'], function () use ($router) {
     $router->get('/reservations', 'OrderItemController@reservations');

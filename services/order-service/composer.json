@@ -1,5 +1,5 @@
 {
-    "name": "thankqi11/soa-bth4",
+    "name": "pims/order-service",
     "description": "Bài thực hành 4 - Dịch vụ quản lý đơn đặt thuốc",
     "type": "project",
     "require": {
@@ -7,7 +7,8 @@
         "ext-curl": "*",
         "ext-pdo": "*",
         "ext-pdo_mysql": "*",
-        "laravel/lumen-framework": "^11.0"
+        "laravel/lumen-framework": "^11.0",
+        "pims/common": "^1.0"
     },
     "autoload": {
         "psr-4": {
@@ -19,5 +20,17 @@
             "php": "8.3.0"
         },
         "sort-packages": true
-    }
+    },
+    "repositories": [
+        {
+            "type": "path",
+            "url": "../../packages/pims-common",
+            "options": {
+                "symlink": false,
+                "versions": {
+                    "pims/common": "1.0.0"
+                }
+            }
+        }
+    ]
 }
