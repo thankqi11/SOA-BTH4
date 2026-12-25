@@ -1,6 +1,6 @@
-/.env
-/vendor/
-/storage/
+.env
+vendor/
+storage/
 *.log
 /.idea/
 /.vscode/

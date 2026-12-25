@@ -1,10 +1,12 @@
 # Bài thực hành 4 · Dịch vụ quản lý đơn hàng
 
-Dịch vụ quản lý đơn đặt thuốc cho bài thực hành SOA. BTH4 cung cấp 10 API REST trên cổng **8002**, lưu đơn vào **MariaDB** riêng, xác thực qua BTH2 và đọc sản phẩm qua BTH3. Mã nguồn dùng PHP 8.3, Lumen 11 và Eloquent.
+Giao diện **PIMS** dành cho bài thực hành SOA. Mở **[http://127.0.0.1:8082](http://127.0.0.1:8082)** sau khi khởi động Docker. Bấm **Điền nhanh** rồi **Đăng nhập** để dùng tài khoản mẫu `student` / `123456`. Chỉ sử dụng dữ liệu giả.
+
+Gateway phục vụ web, kết nối BTH2, BTH3 và BTH4 qua HTTP. Dịch vụ đơn hàng chạy độc lập trên cổng **8002** với 10 API của đề và một API tổng hợp số lượng đang giữ. Các phần điều hướng, danh sách trạng thái và chọn thuốc được điều chỉnh từ PIMS cho nghiệp vụ đặt hàng.
 
 ## Chạy thử bằng Docker
 
-Cần Git, Docker Desktop đang chạy Linux containers và ba cổng trống 8000–8002. Lần xây dựng đầu cần Internet để tải thư viện và mã của hai bài trước.
+Cần Git, Docker Desktop đang chạy Linux containers và các cổng trống 8000, 8001, 8002 và 8082. Lần xây dựng đầu cần Internet để tải thư viện và mã của hai bài trước.
 
 ```powershell
 git clone https://github.com/thankqi11/SOA-BTH4.git
@@ -17,11 +19,47 @@ Nếu đã có mã nguồn, mở terminal tại thư mục chứa `compose.yaml`
 
 | Dịch vụ | Địa chỉ trên máy | Dữ liệu riêng |
 |---|---|---|
+| [PIMS Gateway](gateway/) | http://127.0.0.1:8082 | Phiên web, không có cơ sở dữ liệu nghiệp vụ |
 | [BTH2 · Xác thực](https://github.com/thankqi11/SOA-BTH2/tree/695eb77159f8a89a53525b18d697dee139af5ab4) | http://127.0.0.1:8000 | SQLite, tài khoản mẫu `student` |
 | [BTH3 · Sản phẩm](https://github.com/thankqi11/SOA-BTH3/tree/89520c64b0e6ffd439819f95d5da7459b18e6406/lumen-product-service) | http://127.0.0.1:8001 | MariaDB, `product_service_db` |
 | BTH4 · Đơn hàng | http://127.0.0.1:8002 | MariaDB, `order_service_db` |
 
-Compose khởi động 5 container, giữ dữ liệu trong 3 volume và chỉ mở HTTP trên máy cục bộ. Chạy `docker compose down` để dừng và giữ dữ liệu. Dùng `docker compose up -d --wait` để chạy lại.
+Compose khởi động 6 container, giữ dữ liệu trong 3 volume và chỉ mở HTTP trên máy cục bộ. Chạy `docker compose down` để dừng và giữ dữ liệu. Dùng `docker compose up -d --wait` để chạy lại.
+
+## Trình bày kiến trúc SOA
+
+```mermaid
+flowchart TB
+    UI["Trình duyệt"] -->|HTTP + cookie| GW["PIMS Gateway · 8082"]
+    GW -->|Đăng nhập| A["Xác thực · 8000"]
+    GW -->|Danh mục| P["Sản phẩm · 8001"]
+    GW -->|Đơn và giữ chỗ| O["Đơn hàng · 8002"]
+    O -->|GET /products/id| P
+    P -->|GET /auth| A
+    O -->|GET /auth| A
+    A --> AD[("SQLite · users")]
+    P --> PD[("MariaDB · products")]
+    O --> OD[("MariaDB · orders + order_items")]
+```
+
+| Thư mục | Trách nhiệm |
+|---|---|
+| [gateway](gateway/) | Điểm vào của giao diện web. PHP giữ JWT trong phiên phía máy chủ và chuyển tiếp các tuyến cho phép qua [HTTP client](gateway/src/ServiceClient.php). |
+| [services/auth-service](services/auth-service/) | Chạy mã BTH2, đăng nhập, cấp và kiểm tra JWT. Tài khoản thuộc BTH2. |
+| [services/product-service](services/product-service/) | Chạy mã BTH3, cung cấp danh mục, giá và tồn kho. |
+| [services/order-service](services/order-service/) | PHP 8.3, Lumen 11 và Eloquent. Xử lý nghiệp vụ đặt hàng, kiểm tra tồn và tính tổng. |
+| [tests](tests/) và [postman](postman/) | Kiểm thử trực tiếp từng API và qua gateway. |
+
+Mỗi thành phần có Dockerfile và thư mục dựng riêng. MariaDB sản phẩm và MariaDB đơn hàng nằm trên hai mạng nội bộ tách biệt. Gateway không có thông tin kết nối SQL. Các cổng 8000–8002 được giữ cho việc kiểm thử từng dịch vụ bằng Postman trên máy cục bộ.
+
+### Kịch bản trình diễn trên web
+
+1. Mở **Kiến trúc SOA**, bấm **Làm mới**. Gateway gọi thật ba endpoint và hiển thị mã HTTP cùng thời gian phản hồi. Đây là kết quả tại thời điểm bấm nút.
+2. Vào **Danh mục thuốc**. Với dữ liệu ban đầu, Paracetamol có 100 viên. Natri clorid đã hết hàng nên không thể chọn khi tạo đơn.
+3. Chọn **Tạo đơn** cạnh Paracetamol, nhập tên và email giả. Nhập 101 để xem cảnh báo rồi sửa thành 2. Thêm 3 viên Vitamin C. Tổng dự kiến là 10.500 đồng.
+4. Lưu đơn. Xem **Danh mục thuốc** để đối chiếu số lượng có thể đặt còn 98 viên Paracetamol và 47 viên Vitamin C. Gateway ghép hai phản hồi `GET /products` từ BTH3 và `GET /reservations` từ BTH4 theo mã sản phẩm.
+5. Vào **Đơn hàng**, lọc **Chờ xử lý**, mở **Chi tiết** để sửa hoặc bỏ một dòng thuốc. Hủy đơn để giải phóng lượng đã giữ hoặc hoàn tất để kiểm tra lại tồn và khóa sửa.
+6. Đăng xuất trước khi thử Postman. Một lần đăng nhập BTH2 mới thay thế token cũ của cùng tài khoản.
 
 ## Thử bằng Postman
 
@@ -29,7 +67,7 @@ Compose khởi động 5 container, giữ dữ liệu trong 3 volume và chỉ m
 2. Chọn cả collection, bấm **Run collection** và giữ nguyên thứ tự 18 yêu cầu. Collection tự lưu `token`, `orderId` và `itemId`.
 3. Quan sát tổng tiền từ 3.000 đồng lên 10.500 đồng khi thêm và sửa Vitamin C. Sau khi bỏ dòng Vitamin C, đơn còn 3.000 đồng. Các bước cuối hoàn tất, thử hủy sai trạng thái, xóa đơn vừa tạo và kiểm tra mã 404.
 
-Bộ Postman dùng dữ liệu [khởi tạo của BTH3](docker/seed-products.sql) trên volume mới.
+Bộ Postman dùng dữ liệu [khởi tạo của BTH3](services/product-service/seed-products.sql) trên volume mới.
 
 | ID | Sản phẩm | Giá (đồng) | Tồn |
 |---|---|---:|---:|
@@ -117,8 +155,8 @@ sequenceDiagram
     end
 ```
 
-- [Lược đồ](database/orders.sql) dùng `orders` và `order_items` theo tên API. Khóa ngoại `order_id` xóa liên đới. `product_id` chỉ tham chiếu mã ở dịch vụ sản phẩm qua HTTP.
-- [Xử lý đơn](app/Services/OrderService.php) lấy tên và giá từ BTH3. Chỉ đổi số lượng sẽ giữ giá tại thời điểm đặt. Đổi sản phẩm sẽ lấy giá của sản phẩm mới. Mỗi mã xuất hiện một lần trong đơn. Giá trị dòng và tổng đơn được tính bằng số nguyên theo đơn vị 0,01, lưu kiểu `DECIMAL(10,2)`.
+- [Lược đồ](services/order-service/database/orders.sql) dùng `orders` và `order_items` theo tên API. Khóa ngoại `order_id` xóa liên đới. `product_id` chỉ tham chiếu mã ở dịch vụ sản phẩm qua HTTP.
+- [Xử lý đơn](services/order-service/app/Services/OrderService.php) lấy tên và giá từ BTH3. Chỉ đổi số lượng sẽ giữ giá tại thời điểm đặt. Đổi sản phẩm sẽ lấy giá của sản phẩm mới. Mỗi mã xuất hiện một lần trong đơn. Giá trị dòng và tổng đơn được tính bằng số nguyên theo đơn vị 0,01, lưu kiểu `DECIMAL(10,2)`.
 - **Giữ chỗ** được tính bằng tổng số lượng trong các đơn `pending` khác. Ví dụ kho có 10 viên, một đơn đang giữ 7 viên thì đơn mới chỉ đặt được 3 viên. Hủy hoặc xóa đơn sẽ giải phóng chỗ. Khi hoàn tất, dịch vụ kiểm tra lại tồn và kết thúc giữ chỗ.
 - **Phạm vi tồn kho** theo đề là kiểm tra số lượng. BTH4 chỉ đọc BTH3, không tự trừ kho vật lý khi hoàn tất. Nếu dùng cho quy trình xuất kho thực tế, dịch vụ sản phẩm cần xử lý ghi giảm tồn khi giao hàng.
 - Chỉ đơn `pending` được sửa chi tiết. Xóa dòng cuối đưa tổng về 0 và phải thêm hàng trước khi hoàn tất. Hai trạng thái cuối `completed` và `cancelled` không chuyển sang trạng thái khác. Gửi lại cùng trạng thái giữ nguyên dữ liệu. API DELETE vẫn cho phép xóa đơn theo đề.
@@ -129,17 +167,21 @@ Sau khi Compose báo khỏe, chạy với Node.js 18 trở lên. Không cần c�
 
 ```powershell
 node tests/integration.mjs
+node tests/gateway.mjs
 ```
 
 [Kịch bản](tests/integration.mjs) tạo sản phẩm và đơn thử riêng, kiểm tra đủ 10 API, token cũ, dữ liệu sai, tràn tiền, hoàn tác, đổi giá, thiếu tồn khi hoàn tất, hai yêu cầu đồng thời và xóa liên đới. Cuối lượt, kịch bản xóa dữ liệu nó đã tạo. Chạy riêng với Postman vì BTH2 chỉ duy trì một token cho mỗi tài khoản.
 
+[Kiểm thử gateway](tests/gateway.mjs) kiểm tra phiên đăng nhập, trạng thái 3 dịch vụ, dữ liệu kết hợp, thao tác CRUD, giữ chỗ, hủy đơn và đăng xuất. Chạy tuần tự với bộ API. Cần ít nhất hai sản phẩm khả dụng có từ hai đơn vị để thử thêm, sửa và xóa dòng.
+
 ## Tích hợp với BTH2 và BTH3 đang chạy sẵn
 
-[Dockerfile](Dockerfile) lấy mã theo commit cố định. Middleware gốc của BTH3 gọi `/api/user` trong khi BTH2 cung cấp `GET /auth`. Bản dựng Docker đổi đường dẫn này trong container BTH3 và dùng bộ thư viện Lumen 11 đã khóa của BTH4. Hai kho gốc được giữ nguyên.
+[Dockerfile xác thực](services/auth-service/Dockerfile) và [Dockerfile sản phẩm](services/product-service/Dockerfile) lấy mã theo commit cố định. Middleware gốc của BTH3 gọi `/api/user` trong khi BTH2 cung cấp `GET /auth`. Bản dựng Docker đổi đường dẫn này trong container BTH3 và cài Lumen 11 độc lập cho dịch vụ sản phẩm. Hai kho gốc được giữ nguyên.
 
-Để chạy riêng BTH4, chuẩn bị PHP 8.3 với PDO MySQL, cURL, mbstring, Composer và MariaDB 11.4. Nhập [database/orders.sql](database/orders.sql), cấp quyền cho tài khoản của dịch vụ trên `order_service_db`, sau đó chạy các lệnh bên dưới.
+Để chạy riêng BTH4, chuẩn bị PHP 8.3 với PDO MySQL, cURL, mbstring, Composer và MariaDB 11.4. Nhập [database/orders.sql](services/order-service/database/orders.sql), cấp quyền cho tài khoản của dịch vụ trên `order_service_db`, sau đó chạy các lệnh bên dưới.
 
 ```powershell
+cd services/order-service
 Copy-Item .env.example .env
 # Cập nhật DB_*, AUTH_SERVICE_URL và PRODUCT_SERVICE_URL trong .env
 composer install

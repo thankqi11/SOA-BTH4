@@ -18,6 +18,7 @@ $router->get('/health', function () {
 });
 
 $router->group(['middleware' => 'auth.service'], function () use ($router) {
+    $router->get('/reservations', 'OrderItemController@reservations');
     $router->get('/orders', 'OrderController@index');
     $router->get('/orders/{id:[1-9][0-9]*}', 'OrderController@show');
     $router->post('/orders', 'OrderController@store');

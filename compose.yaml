@@ -23,10 +23,22 @@ x-app: &app
   AUTH_SERVICE_URL: http://auth:8000
 
 services:
+  gateway:
+    build: ./gateway
+    ports: ["127.0.0.1:8082:8000"]
+    environment:
+      AUTH_SERVICE_URL: http://auth:8000
+      PRODUCT_SERVICE_URL: http://products:8000
+      ORDER_SERVICE_URL: http://orders:8000
+      PHP_CLI_SERVER_WORKERS: 4
+    depends_on:
+      auth: {condition: service_healthy}
+      products: {condition: service_healthy}
+      orders: {condition: service_healthy}
+    healthcheck: *http
+
   auth:
-    build:
-      context: .
-      target: auth
+    build: ./services/auth-service
     ports: ["127.0.0.1:8000:8000"]
     environment:
       APP_ENV: local
@@ -38,8 +50,9 @@ services:
 
   product-db:
     <<: *db
+    networks: [product-data-net]
     build:
-      context: .
+      context: ./services/product-service
       target: product-db
     environment:
       MARIADB_RANDOM_ROOT_PASSWORD: "yes"
@@ -49,9 +62,8 @@ services:
     volumes: ["product-data:/var/lib/mysql"]
 
   products:
-    build:
-      context: .
-      target: products
+    build: ./services/product-service
+    networks: [default, product-data-net]
     ports: ["127.0.0.1:8001:8000"]
     depends_on:
       product-db: {condition: service_healthy}
@@ -66,6 +78,7 @@ services:
 
   order-db:
     <<: *db
+    networks: [order-data-net]
     image: mariadb:11.4
     environment:
       MARIADB_RANDOM_ROOT_PASSWORD: "yes"
@@ -74,12 +87,11 @@ services:
       MARIADB_PASSWORD: orders_local
     volumes:
       - order-data:/var/lib/mysql
-      - ./database/orders.sql:/docker-entrypoint-initdb.d/01-orders.sql:ro
+      - ./services/order-service/database/orders.sql:/docker-entrypoint-initdb.d/01-orders.sql:ro
 
   orders:
-    build:
-      context: .
-      target: orders
+    build: ./services/order-service
+    networks: [default, order-data-net]
     ports: ["127.0.0.1:8002:8000"]
     depends_on:
       order-db: {condition: service_healthy}
@@ -95,6 +107,10 @@ services:
     healthcheck:
       <<: *http
       test: ["CMD", "php", "-r", "exit(@file_get_contents('http://127.0.0.1:8000/health') ? 0 : 1);"]
+
+networks:
+  product-data-net: {internal: true}
+  order-data-net: {internal: true}
 
 volumes:
   auth-data:

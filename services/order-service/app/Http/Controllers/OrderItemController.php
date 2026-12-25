@@ -8,6 +8,17 @@ use Illuminate\Http\Request;
 
 class OrderItemController extends Controller
 {
+    // Chỉ công bố số lượng đang giữ. Gateway lấy tồn kho từ BTH3 qua HTTP.
+    public function reservations()
+    {
+        $rows = OrderItem::join('orders', 'orders.id', '=', 'order_items.order_id')
+            ->where('orders.status', 'pending')
+            ->groupBy('product_id')
+            ->selectRaw('product_id, SUM(quantity) AS reserved')
+            ->get();
+        return response()->json($rows);
+    }
+
     public function index(Request $request)
     {
         $query = OrderItem::orderBy('id');
