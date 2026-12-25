@@ -1,0 +1,9 @@
+/.env
+/vendor/
+/storage/
+*.log
+/.idea/
+/.vscode/
+.DS_Store
+*.sqlite
+*.postman_environment.json
